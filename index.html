@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مولد فاتورة وعرض سعر بالجنيه | EGP Invoice &amp; Quote Generator</title>
+<meta name="description" content="أداة مجانية لعمل فاتورة أو عرض سعر بالجنيه المصري مع ضريبة قيمة مضافة قابلة للتعديل وطباعة ونسخ. Free EGP invoice and quote generator with editable VAT, print and copy.">
+<meta name="keywords" content="فاتورة, عرض سعر, مولد فواتير, فاتورة بالجنيه, ضريبة القيمة المضافة, invoice generator egypt, egp invoice, quote generator">
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,Tahoma,Arial,sans-serif;margin:0;background:#f4f6f8;color:#17202a;line-height:1.7}
+main{max-width:860px;margin:0 auto;padding:24px 16px 48px}h1{font-size:1.6rem;margin:.2em 0}.sub,.note{color:#556}.note{font-size:.92rem}
+.card{background:#fff;border:1px solid #dde3e8;border-radius:14px;padding:20px;margin-top:16px}
+label{display:block;font-weight:600;margin-top:12px}input,select,textarea{width:100%;padding:9px;border:1px solid #c9d2da;border-radius:8px;font:inherit;margin-top:4px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:600px){.row{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #dde3e8;padding:8px;text-align:right}
+td input{margin:0;padding:6px}button{background:#175c8a;color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:700;cursor:pointer;margin:14px 0 0 8px}
+button.alt{background:#e8edf1;color:#17202a}button.del{background:#fdecec;color:#b00020;padding:6px 10px;margin:0}
+.totals{margin-top:16px;background:#f0f6fa;border:1px dashed #175c8a;border-radius:8px;padding:14px}.totals .grand{font-size:1.2rem;font-weight:800}
+@media print{body{background:#fff}.no-print{display:none!important}.card{border:0}input,textarea,select{border:0;padding:2px}}
+</style>
+</head>
+<body>
+<main>
+<h1>مولد فاتورة / عرض سعر بالجنيه</h1>
+<p class="sub no-print">املأ البيانات والبنود، والأداة تحسب الإجمالي وضريبة القيمة المضافة، وبعدين اطبع أو انسخ ملخص نصي تبعته للعميل.</p>
+<div class="card" id="doc">
+<div class="row">
+<div><label>نوع المستند</label>
+<select id="docType"><option value="فاتورة">فاتورة</option><option value="عرض سعر">عرض سعر</option></select></div>
+<div><label>رقم المستند</label><input id="docNo" value="001"></div>
+</div>
+<div class="row">
+<div><label>من (اسمك / شركتك)</label><input id="seller" placeholder="اسم البائع"></div>
+<div><label>إلى (العميل)</label><input id="buyer" placeholder="اسم العميل"></div>
+</div>
+<div class="row">
+<div><label>التاريخ</label><input id="date" type="date"></div>
+<div><label>ضريبة القيمة المضافة % (قابلة للتعديل)</label><input id="vat" type="number" min="0" step="any" value="14"></div>
+</div>
+<table>
+<thead><tr><th>البند</th><th style="width:90px">الكمية</th><th style="width:130px">سعر الوحدة (جنيه)</th><th style="width:130px">الإجمالي</th><th class="no-print" style="width:70px"></th></tr></thead>
+<tbody id="items"></tbody>
+</table>
+<button type="button" class="alt no-print" id="addItem">+ إضافة بند</button>
+<div class="row">
+<div><label>خصم % (اختياري)</label><input id="discount" type="number" min="0" max="100" step="any" value="0"></div>
+<div><label>ملحوظات / شروط الدفع</label><input id="notes" placeholder="مثال: الدفع عند الاستلام"></div>
+</div>
+<div class="totals" id="totals"></div>
+</div>
+<div class="no-print">
+<button type="button" id="printBtn">طباعة / حفظ PDF</button>
+<button type="button" class="alt" id="copyBtn">نسخ ملخص نصي</button>
+<p id="copied" class="note"></p>
+<p class="note">الأداة لعمل فاتورة أو عرض سعر بسيط للاستخدام اليومي، وهي مش بديل عن الفاتورة الإلكترونية الرسمية أو المشورة المحاسبية. نسبة الضريبة الافتراضية 14% قابلة للتعديل حسب حالتك. البيانات بتفضل في متصفحك ومش بتتخزن أو تتبعت لأي مكان.</p>
+</div>
+</main>
+<script>
+"use strict";
+function calcTotals(items,discountPct,vatPct){
+  var subtotal=items.reduce(function(s,it){return s+(it.qty*it.price);},0);
+  var discount=subtotal*(discountPct/100);
+  var taxable=subtotal-discount;
+  var vat=taxable*(vatPct/100);
+  return {subtotal:subtotal,discount:discount,taxable:taxable,vat:vat,grand:taxable+vat};
+}
+function fmt(n){return n.toLocaleString("ar-EG",{minimumFractionDigits:2,maximumFractionDigits:2})+" جنيه";}
+function numEl(el){var v=parseFloat(el.value);return isNaN(v)?0:v;}
+var tbody=document.getElementById("items");
+function addRow(name,qty,price){
+  var tr=document.createElement("tr");
+  tr.innerHTML='<td><input class="i-name" placeholder="اسم البند" value="'+(name||"")+'"></td>'+
+    '<td><input class="i-qty" type="number" min="0" step="any" value="'+(qty==null?1:qty)+'"></td>'+
+    '<td><input class="i-price" type="number" min="0" step="any" value="'+(price==null?"":price)+'"></td>'+
+    '<td class="i-total">—</td>'+
+    '<td class="no-print"><button type="button" class="del">حذف</button></td>';
+  tr.querySelector(".del").addEventListener("click",function(){tr.remove();update();});
+  tr.querySelectorAll("input").forEach(function(el){el.addEventListener("input",update);});
+  tbody.appendChild(tr);
+}
+function readItems(){
+  var items=[];
+  tbody.querySelectorAll("tr").forEach(function(tr){
+    items.push({name:tr.querySelector(".i-name").value.trim(),
+      qty:numEl(tr.querySelector(".i-qty")),price:numEl(tr.querySelector(".i-price")),row:tr});
+  });
+  return items;
+}
+function update(){
+  var items=readItems();
+  items.forEach(function(it){it.row.querySelector(".i-total").textContent=fmt(it.qty*it.price);});
+  var t=calcTotals(items,numEl(document.getElementById("discount")),numEl(document.getElementById("vat")));
+  document.getElementById("totals").innerHTML=
+    "الإجمالي قبل الخصم: "+fmt(t.subtotal)+"<br>"+
+    (t.discount>0?("الخصم: −"+fmt(t.discount)+"<br>"):"")+
+    "المبلغ الخاضع للضريبة: "+fmt(t.taxable)+"<br>"+
+    "ضريبة القيمة المضافة ("+document.getElementById("vat").value+"%): "+fmt(t.vat)+"<br>"+
+    '<span class="grand">الإجمالي المستحق: '+fmt(t.grand)+"</span>";
+  return t;
+}
+function summaryText(){
+  var items=readItems(),t=update();
+  var lines=[document.getElementById("docType").value+" رقم "+document.getElementById("docNo").value];
+  if(document.getElementById("seller").value)lines.push("من: "+document.getElementById("seller").value);
+  if(document.getElementById("buyer").value)lines.push("إلى: "+document.getElementById("buyer").value);
+  if(document.getElementById("date").value)lines.push("التاريخ: "+document.getElementById("date").value);
+  items.forEach(function(it){if(it.name||it.price)lines.push("- "+(it.name||"بند")+" × "+it.qty+" = "+fmt(it.qty*it.price));});
+  lines.push("الإجمالي قبل الضريبة: "+fmt(t.taxable));
+  lines.push("ضريبة القيمة المضافة: "+fmt(t.vat));
+  lines.push("الإجمالي المستحق: "+fmt(t.grand));
+  if(document.getElementById("notes").value)lines.push("ملحوظات: "+document.getElementById("notes").value);
+  return lines.join("\n");
+}
+document.getElementById("addItem").addEventListener("click",function(){addRow();update();});
+document.getElementById("printBtn").addEventListener("click",function(){window.print();});
+document.getElementById("copyBtn").addEventListener("click",function(){
+  var t=summaryText();
+  function done(){document.getElementById("copied").textContent="اتنسخ الملخص، الصقه في واتساب أو إيميل.";}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,function(){});
+});
+["discount","vat"].forEach(function(id){document.getElementById(id).addEventListener("input",update);});
+document.getElementById("date").value=new Date().toISOString().slice(0,10);
+addRow("",1,"");
+update();
+</script>
+</body>
+</html>
